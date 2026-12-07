@@ -253,6 +253,15 @@ const unsigned long TEMP_READ_INTERVAL = 2000;
 
 float temperature = DEVICE_DISCONNECTED_C;
 
+// ===== ADDED (change 1 & 2): dose / overdose / dangerous =====
+int openCount = 0;
+bool doseTaken = false;
+bool overdose = false;
+bool dangerous = false;          // stays true until the ESP32 is reset
+unsigned long lastBeepToggle = 0;
+bool beepState = false;
+// =============================================================
+
 const char* bottleStateStr() {
   return bottleState == BOTTLE_OPEN ? "OPEN" : "CLOSED";
 }
@@ -409,6 +418,18 @@ void updateTilt() {
 
       delay(100);
       digitalWrite(BUZZER_PIN, LOW);
+
+      // ===== ADDED: first open = dose taken, next open = overdose =====
+      openCount++;
+      if (openCount == 1) {
+        doseTaken = true;
+        Serial.println("[DOSE] DOSE TAKEN");
+      } else {
+        overdose = true;
+        dangerous = true;
+        Serial.println("[DOSE] OVERDOSE - marked DANGEROUS");
+      }
+      // ================================================================
     }
   }
 
@@ -425,6 +446,19 @@ void updateTilt() {
     digitalWrite(LED_SAFE_PIN, HIGH);
   }
 }
+
+// ===== ADDED: keep beeping while dangerous (until reset) =====
+void updateDangerBuzz() {
+  if (!dangerous) return;
+
+  unsigned long now = millis();
+  if (now - lastBeepToggle >= 200) {
+    lastBeepToggle = now;
+    beepState = !beepState;
+    digitalWrite(BUZZER_PIN, beepState ? HIGH : LOW);
+  }
+}
+// =============================================================
 
 
 void sendSensorData(float temperature) {
@@ -486,6 +520,7 @@ void sendSensorData(float temperature) {
 
 void loop() {
   updateTilt();
+  updateDangerBuzz();   // ADDED
 
   unsigned long now = millis();
 
